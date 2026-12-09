@@ -1,7 +1,6 @@
 package kz.sleep.podyom;
 
 import android.app.Activity;
-import android.app.NotificationManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -46,46 +45,32 @@ public class AlertActivity extends Activity {
 
         TextView msg = new TextView(this);
         msg.setText("До подъёма " + Scheduler.left(this, System.currentTimeMillis())
-                + ".\nКаждые 30 минут сейчас — минус силы завтра.");
+                + ".\nСледующий сигнал — через " + Prefs.get(this, "step") + " мин.");
         msg.setTextColor(0xFFFFFFFF);
         msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         msg.setGravity(Gravity.CENTER);
         msg.setPadding(0, dp(16), 0, dp(28));
         l.addView(msg);
 
-        Button ok = button("Ок, кладу телефон", 0xFFFFFFFF, 0xFF0B1026);
+        Button ok = new Button(this);
+        ok.setText("Я понял");
+        ok.setAllCaps(false);
+        ok.setTextColor(0xFF0B1026);
+        ok.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(0xFFFFFFFF);
+        d.setCornerRadius(dp(14));
+        ok.setBackground(d);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(60));
+        ok.setLayoutParams(lp);
         ok.setOnClickListener(v -> {
-            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            nm.cancel(Scheduler.NOTIFY_ID);
+            Scheduler.dismiss(this);
             finish();
         });
         l.addView(ok);
 
-        Button sleep = button("Я ложусь — выключить на сегодня", 0x33FFFFFF, 0xFFFFFFFF);
-        sleep.setOnClickListener(v -> {
-            Scheduler.goToSleep(this);
-            finish();
-        });
-        l.addView(sleep);
-
         setContentView(l);
-    }
-
-    Button button(String text, int bg, int fg) {
-        Button btn = new Button(this);
-        btn.setText(text);
-        btn.setAllCaps(false);
-        btn.setTextColor(fg);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(bg);
-        d.setCornerRadius(dp(14));
-        btn.setBackground(d);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
-        lp.topMargin = dp(12);
-        btn.setLayoutParams(lp);
-        return btn;
     }
 
     int dp(int v) {
