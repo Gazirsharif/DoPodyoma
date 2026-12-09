@@ -10,8 +10,8 @@ public class AlarmReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent intent) {
         String action = intent.getAction();
 
-        if (Scheduler.ACTION_SLEEP.equals(action)) {
-            Scheduler.goToSleep(c);
+        if (Scheduler.ACTION_DISMISS.equals(action)) {
+            Scheduler.dismiss(c);
             return;
         }
 
