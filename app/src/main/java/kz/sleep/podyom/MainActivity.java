@@ -1,6 +1,7 @@
 package kz.sleep.podyom;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -30,11 +31,13 @@ public class MainActivity extends Activity {
     static final int BG = 0xFF0B1026;
     static final int CARD = 0xFF141B3D;
     static final int BTN = 0xFF2A3470;
+    static final int RED = 0xFF8E2433;
     static final int INK = 0xFFE8ECFF;
     static final int DIM = 0xFF8F98C9;
     static final int OK = 0xFF5FE3A1;
     static final int MID = 0xFFFFC24A;
     static final int BAD = 0xFFFF5D6C;
+    static final int[] STEPS = {5, 10, 15, 20, 30, 45, 60};
 
     final Handler handler = new Handler(Looper.getMainLooper());
     final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
@@ -47,7 +50,11 @@ public class MainActivity extends Activity {
     Button wakeBtn;
     Button startBtn;
     Button endBtn;
+    Button stepBtn;
+    Button nightBtn;
+    Button offBtn;
     Switch sw;
+    boolean syncing = false;
 
     final Runnable ticker = new Runnable() {
         @Override
@@ -100,40 +107,57 @@ public class MainActivity extends Activity {
         c1.addView(title("Сигналы ко сну"));
 
         sw = new Switch(this);
-        sw.setText("Сигнал каждые 30 минут");
         sw.setTextColor(INK);
         sw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         sw.setPadding(0, dp(12), 0, dp(12));
         sw.setChecked(Prefs.enabled(this));
         sw.setOnCheckedChangeListener((v, on) -> {
-            Prefs.setEnabled(this, on);
-            if (on) {
-                Prefs.setSkipUntil(this, 0L);
+            if (syncing) {
+                return;
             }
+            Prefs.setEnabled(this, on);
+            Prefs.setSkipUntil(this, 0L);
             Scheduler.schedule(this);
             refresh();
         });
         c1.addView(sw);
 
-        startBtn = button("", v -> pick("startH", "startM"));
+        startBtn = button("", BTN, v -> pick("startH", "startM"));
         c1.addView(startBtn);
-        endBtn = button("", v -> pick("endH", "endM"));
+        endBtn = button("", BTN, v -> pick("endH", "endM"));
         c1.addView(endBtn);
+        stepBtn = button("", BTN, v -> pickStep());
+        c1.addView(stepBtn);
 
         nextTv = tv("", 15, DIM);
         nextTv.setPadding(0, dp(12), 0, 0);
         c1.addView(nextTv);
 
-        c1.addView(button("Я ложусь спать — выключить на сегодня", v -> {
-            Scheduler.goToSleep(this);
+        nightBtn = button("", BTN, v -> {
+            if (Prefs.skipUntil(this) > System.currentTimeMillis()) {
+                Scheduler.resumeTonight(this);
+            } else {
+                Scheduler.sleepTonight(this);
+            }
             refresh();
-        }));
-        c1.addView(button("Проверить сигнал", v -> Scheduler.notifyNow(this)));
+        });
+        c1.addView(nightBtn);
+
+        c1.addView(button("Проверить сигнал", BTN, v -> Scheduler.notifyNow(this)));
+
+        offBtn = button("Отключить все сигналы", RED, v -> {
+            Scheduler.disableAll(this);
+            refresh();
+        });
+        c1.addView(offBtn);
         root.addView(c1);
 
         LinearLayout c2 = card();
-        c2.addView(title("Подъём"));
-        wakeBtn = button("", v -> pick("wakeH", "wakeM"));
+        c2.addView(title("Подъём утром"));
+        TextView wakeHint = tv("Нужно только для отсчёта «сколько осталось спать». Будить не будет — для этого обычный будильник.", 14, DIM);
+        wakeHint.setPadding(0, dp(6), 0, 0);
+        c2.addView(wakeHint);
+        wakeBtn = button("", BTN, v -> pick("wakeH", "wakeM"));
         c2.addView(wakeBtn);
         root.addView(c2);
 
@@ -146,7 +170,7 @@ public class MainActivity extends Activity {
                 + "• Другие разрешения → Всплывающие окна в фоне и На экране блокировки", 15, DIM);
         hint.setPadding(0, dp(8), 0, 0);
         c3.addView(hint);
-        c3.addView(button("Открыть настройки приложения", v -> {
+        c3.addView(button("Открыть настройки приложения", BTN, v -> {
             Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.parse("package:" + getPackageName()));
             startActivity(i);
@@ -181,6 +205,21 @@ public class MainActivity extends Activity {
             Scheduler.schedule(this);
             refresh();
         }, Prefs.get(this, hk), Prefs.get(this, mk), true).show();
+    }
+
+    void pickStep() {
+        String[] names = new String[STEPS.length];
+        for (int i = 0; i < STEPS.length; i++) {
+            names[i] = STEPS[i] + " мин";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Сигнал каждые")
+                .setItems(names, (d, which) -> {
+                    Prefs.put(this, "step", STEPS[which]);
+                    Scheduler.schedule(this);
+                    refresh();
+                })
+                .show();
     }
 
     String hm(String hk, String mk) {
@@ -220,18 +259,34 @@ public class MainActivity extends Activity {
         bigTv.setTextColor(color);
         msgTv.setText(msg);
 
+        boolean on = Prefs.enabled(this);
+        boolean skipped = Prefs.skipUntil(this) > now;
+        int step = Prefs.get(this, "step");
+
+        syncing = true;
+        if (sw.isChecked() != on) {
+            sw.setChecked(on);
+        }
+        syncing = false;
+        sw.setText("Сигнал каждые " + step + " мин");
+
         wakeBtn.setText("Время подъёма: " + hm("wakeH", "wakeM"));
         startBtn.setText("Сигналы с: " + hm("startH", "startM"));
         endBtn.setText("Сигналы до: " + hm("endH", "endM"));
+        stepBtn.setText("Интервал: " + step + " мин");
 
-        if (!Prefs.enabled(this)) {
+        nightBtn.setVisibility(on ? View.VISIBLE : View.GONE);
+        offBtn.setVisibility(on ? View.VISIBLE : View.GONE);
+        nightBtn.setText(skipped ? "Вернуть сигналы на эту ночь" : "Я сплю — без сигналов до утра");
+
+        if (!on) {
             nextTv.setText("Сигналы выключены");
         } else {
             long t = Scheduler.nextSignal(this, now);
             String txt = t < 0 ? "Нет запланированных сигналов"
                     : "Следующий сигнал: " + fmt.format(new Date(t));
-            if (Prefs.skipUntil(this) > now) {
-                txt += "\nНа эту ночь сигналы выключены — ты лёг спать";
+            if (skipped) {
+                txt += "\nНа эту ночь сигналы выключены — ты спишь";
             }
             nextTv.setText(txt);
         }
@@ -266,19 +321,21 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    Button button(String text, View.OnClickListener click) {
+    Button button(String text, int bg, View.OnClickListener click) {
         Button btn = new Button(this);
         btn.setText(text);
         btn.setAllCaps(false);
         btn.setTextColor(INK);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         GradientDrawable d = new GradientDrawable();
-        d.setColor(BTN);
+        d.setColor(bg);
         d.setCornerRadius(dp(14));
         btn.setBackground(d);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(10);
+        btn.setMinHeight(dp(52));
+        btn.setPadding(dp(12), dp(10), dp(12), dp(10));
         btn.setLayoutParams(lp);
         btn.setOnClickListener(click);
         return btn;
