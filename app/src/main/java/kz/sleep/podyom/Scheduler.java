@@ -18,10 +18,9 @@ import java.util.Locale;
 
 public class Scheduler {
 
-    static final long STEP = 30L * 60L * 1000L;
     static final long DAY = 24L * 3600L * 1000L;
     static final String ACTION_FIRE = "kz.sleep.podyom.FIRE";
-    static final String ACTION_SLEEP = "kz.sleep.podyom.SLEEP";
+    static final String ACTION_DISMISS = "kz.sleep.podyom.DISMISS";
     static final String CHANNEL = "sleep_alarm_v1";
     static final int NOTIFY_ID = 1;
 
@@ -34,6 +33,14 @@ public class Scheduler {
         c.set(Calendar.SECOND, 0);
         c.set(Calendar.MILLISECOND, 0);
         return c.getTimeInMillis();
+    }
+
+    static long step(Context c) {
+        int min = Prefs.get(c, "step");
+        if (min < 1) {
+            min = 30;
+        }
+        return min * 60L * 1000L;
     }
 
     static long nextWake(Context c, long now) {
@@ -51,6 +58,7 @@ public class Scheduler {
         int sm = Prefs.get(c, "startM");
         int eh = Prefs.get(c, "endH");
         int em = Prefs.get(c, "endM");
+        long st = step(c);
         long skip = Prefs.skipUntil(c);
         for (int d = -1; d <= 2; d++) {
             long s = at(now, sh, sm, d);
@@ -58,13 +66,31 @@ public class Scheduler {
             if (e <= s) {
                 e += DAY;
             }
-            for (long t = s; t <= e; t += STEP) {
+            for (long t = s; t <= e; t += st) {
                 if (t > now && t >= skip) {
                     return t;
                 }
             }
         }
         return -1L;
+    }
+
+    static long windowEnd(Context c, long now) {
+        int sh = Prefs.get(c, "startH");
+        int sm = Prefs.get(c, "startM");
+        int eh = Prefs.get(c, "endH");
+        int em = Prefs.get(c, "endM");
+        for (int d = -1; d <= 2; d++) {
+            long s = at(now, sh, sm, d);
+            long e = at(now, eh, em, d);
+            if (e <= s) {
+                e += DAY;
+            }
+            if (e >= now) {
+                return e;
+            }
+        }
+        return now + DAY;
     }
 
     static String two(long v) {
@@ -82,8 +108,8 @@ public class Scheduler {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    static PendingIntent sleepPi(Context c) {
-        Intent i = new Intent(c, AlarmReceiver.class).setAction(ACTION_SLEEP);
+    static PendingIntent dismissPi(Context c) {
+        Intent i = new Intent(c, AlarmReceiver.class).setAction(ACTION_DISMISS);
         return PendingIntent.getBroadcast(c, 3, i,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
@@ -109,10 +135,27 @@ public class Scheduler {
         }
     }
 
-    static void goToSleep(Context c) {
-        Prefs.setSkipUntil(c, System.currentTimeMillis() + 10L * 3600L * 1000L);
+    static void dismiss(Context c) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.cancel(NOTIFY_ID);
+    }
+
+    static void sleepTonight(Context c) {
+        long now = System.currentTimeMillis();
+        Prefs.setSkipUntil(c, windowEnd(c, now) + 1000L);
+        dismiss(c);
+        schedule(c);
+    }
+
+    static void resumeTonight(Context c) {
+        Prefs.setSkipUntil(c, 0L);
+        schedule(c);
+    }
+
+    static void disableAll(Context c) {
+        Prefs.setEnabled(c, false);
+        Prefs.setSkipUntil(c, 0L);
+        dismiss(c);
         schedule(c);
     }
 
@@ -148,9 +191,9 @@ public class Scheduler {
         PendingIntent fullPi = PendingIntent.getActivity(c, 4, full,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-        Notification.Action sleepAction = new Notification.Action.Builder(
+        Notification.Action okAction = new Notification.Action.Builder(
                 Icon.createWithResource(c, android.R.drawable.ic_lock_idle_alarm),
-                "Я ложусь спать", sleepPi(c)).build();
+                "Я понял", dismissPi(c)).build();
 
         Notification n = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
@@ -161,7 +204,7 @@ public class Scheduler {
                 .setFullScreenIntent(fullPi, true)
                 .setContentIntent(fullPi)
                 .setAutoCancel(true)
-                .addAction(sleepAction)
+                .addAction(okAction)
                 .build();
         n.flags |= Notification.FLAG_INSISTENT;
         nm.notify(NOTIFY_ID, n);
