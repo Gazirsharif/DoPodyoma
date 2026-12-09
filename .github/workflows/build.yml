@@ -22,6 +22,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Restore keystore
+        run: base64 -d keystore.b64 > app.keystore
+
       - name: Build
         run: gradle assembleDebug --no-daemon
 
