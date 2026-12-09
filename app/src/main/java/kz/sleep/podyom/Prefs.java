@@ -17,6 +17,7 @@ public class Prefs {
             case "startM": return 15;
             case "endH": return 3;
             case "endM": return 0;
+            case "step": return 30;
             default: return 0;
         }
     }
